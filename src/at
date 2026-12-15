@@ -284,7 +284,7 @@ rank_configs_for_root() {
   local file glob
   while IFS= read -r file; do
     glob=$(
-      export SESSION=""
+      export SESSION="" SESSION_TARGET=""
       unset ROOT
       run_config "$file" glob 2>/dev/null
     ) || continue
@@ -331,7 +331,7 @@ config_session_name() {
 
   name=$(
     export ROOT="$path"
-    unset SESSION
+    unset SESSION SESSION_TARGET
     run_config "$file" name "$path" 2>/dev/null \
       | head -n 1 \
       | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
@@ -582,7 +582,7 @@ session_closed() {
   # and it is inherited across the exec into the configuration.
   (
     trap '' HUP
-    env SESSION="$session" ROOT="$root" STATE_DIR="$state_dir" \
+    env SESSION="$session" SESSION_TARGET="=$session:" ROOT="$root" STATE_DIR="$state_dir" \
       "$session_file" kill "$state_dir"
     rm -rf "$state_dir"
   ) >> "$log_file" 2>&1 &
@@ -856,7 +856,11 @@ session_at() {
       # `start` without one, which it is told by the variable being empty.
       [ -n "$state_dir" ] && export STATE_DIR="$state_dir"
 
-      export SESSION="$session_name" ROOT="$selected"
+      # SESSION is the name. SESSION_TARGET is that name as a tmux target that
+      # cannot be misread: `=` makes the match exact and the trailing `:`
+      # makes it a session, where a bare `-t 3` is window 3 of whatever
+      # session the caller is in -- and tmux names sessions 0, 1, 2.
+      export SESSION="$session_name" SESSION_TARGET="=$session_name:" ROOT="$selected"
       run_config "$matching_file" start ${state_dir:+"$state_dir"}
     ) >> "$log_file" 2>&1
   fi

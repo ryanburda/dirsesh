@@ -38,6 +38,15 @@ for `start` and `kill`, but not for `name`, which is the verb that decides it. `
 [scratch directory of the session's own](#passing-state-from-start-to-kill)) is set for `start`
 and `kill` too, and reaches them as `$2` as well -- the argument `name` gets the directory in.
 
+`SESSION_TARGET` is `SESSION` as a tmux target that cannot be misread (`=3:` for session `3`), and
+is set wherever `SESSION` is. **Pass it to `-t`, not `SESSION`.** Unless a configuration's `name` or
+`-name` chose one, a session is named by tmux itself: `0`, `1`, `2`. tmux reads a bare `-t 3` as
+window index 3 of the *current* session -- the one `dirsesh at` was run from -- before it tries a
+session called `3`, so `tmux new-window -t "$SESSION"` puts the window in the wrong session. The `=`
+makes the match exact and the trailing `:` makes it a session, so it is safe whatever the name is.
+Append a window to it, as in `"${SESSION_TARGET}code"`, to target a window. Keep `SESSION` for the
+name itself, in a file name or a message.
+
 ## The configuration file
 
 **The file must be executable.** `chmod +x` is what makes it a configuration; a file without
@@ -88,7 +97,7 @@ case "$1" in
     printf '%s\n' "$HOME/code/myproject"
     ;;
   start)
-    code=$(tmux display-message -p -t "$SESSION" '#{pane_id}')
+    code=$(tmux display-message -p -t "$SESSION_TARGET" '#{pane_id}')
     ai=$(tmux split-window -P -F '#{pane_id}' -h -l 35% -t "$code" -c "$ROOT")
     ;;
 esac
@@ -98,8 +107,8 @@ Pane addressing is the thing that is easy to get wrong:
 
 - `-P -F '#{pane_id}'` makes `split-window` and `new-window` print the id of the pane they
   created, so layouts are built by capturing ids and splitting off them. Positional targets
-  like `"$SESSION:code.1"` shift as soon as a later split renumbers things; ids never do.
-- `tmux display-message -p -t "$SESSION" '#{pane_id}'` is the way in: it prints the id of the
+  like `"${SESSION_TARGET}code.1"` shift as soon as a later split renumbers things; ids never do.
+- `tmux display-message -p -t "$SESSION_TARGET" '#{pane_id}'` is the way in: it prints the id of the
   one pane the session starts with. A pane id is also a valid `-t` for `rename-window`: it
   names the window the pane is in.
 - Pass `-c "$ROOT"` to every `split-window` and `new-window`. Without it a new pane inherits
@@ -122,17 +131,17 @@ case "$1" in
   start)
     # code window with `nvim` on left and `ai` on right.
     code_window='code'
-    nvim=$(tmux display-message -p -t "$SESSION" '#{pane_id}')
+    nvim=$(tmux display-message -p -t "$SESSION_TARGET" '#{pane_id}')
     tmux rename-window -t "$nvim" "$code_window"
     ai=$(tmux split-window -P -F '#{pane_id}' -h -l 35% -t "$nvim" -c "$ROOT")
     tmux send-keys -t "$nvim" 'nvim' Enter
     tmux send-keys -t "$ai" 'ai' Enter
 
     # terminal window
-    tmux new-window -t "$SESSION" -n 'terminal' -c "$ROOT"
+    tmux new-window -t "$SESSION_TARGET" -n 'terminal' -c "$ROOT"
 
     # session starts focused on `nvim` in 'code' window
-    tmux select-window -t "$SESSION:$code_window"
+    tmux select-window -t "${SESSION_TARGET}$code_window"
     tmux select-pane -t "$nvim"
     ;;
 esac
@@ -152,19 +161,19 @@ case "$1" in
 
   start)
     # 'code' window: nvim on top 80%, a terminal below.
-    code=$(tmux display-message -p -t "$SESSION" '#{pane_id}')
+    code=$(tmux display-message -p -t "$SESSION_TARGET" '#{pane_id}')
     tmux rename-window -t "$code" code
     tmux split-window -v -l 20% -t "$code" -c "$ROOT"   # a plain shell; no pane id needed
     tmux send-keys -t "$code" 'nvim' Enter
 
     # 'docker' window: docker compose on top, following its logs below.
-    compose=$(tmux new-window -P -F '#{pane_id}' -t "$SESSION" -n docker -c "$ROOT")
+    compose=$(tmux new-window -P -F '#{pane_id}' -t "$SESSION_TARGET" -n docker -c "$ROOT")
     logs=$(tmux split-window -P -F '#{pane_id}' -v -l 50% -t "$compose" -c "$ROOT")
     tmux send-keys -t "$compose" 'docker compose up --force-recreate --detach' Enter
     tmux send-keys -t "$logs" 'docker compose logs -f' Enter
-    tmux select-layout -t "$SESSION:docker" even-vertical
+    tmux select-layout -t "${SESSION_TARGET}docker" even-vertical
 
-    tmux select-window -t "$SESSION:code"
+    tmux select-window -t "${SESSION_TARGET}code"
     ;;
 
   # kill runs in the background after the session has closed, so the session
@@ -247,7 +256,7 @@ switch "$verb"
         printf '%s\n' notes
 
     case start
-        set -l code (tmux display-message -p -t "$SESSION" '#{pane_id}')
+        set -l code (tmux display-message -p -t "$SESSION_TARGET" '#{pane_id}')
         tmux rename-window -t "$code" notes
         tmux send-keys -t "$code" 'nvim .' Enter
 
@@ -264,7 +273,7 @@ import os
 import subprocess
 import sys
 
-SESSION = os.environ.get("SESSION", "")
+SESSION_TARGET = os.environ.get("SESSION_TARGET", "")
 ROOT = os.environ.get("ROOT", "")
 
 
@@ -285,7 +294,7 @@ def name(path):
 
 
 def start(state_dir):
-    code = tmux("display-message", "-p", "-t", SESSION, "#{pane_id}")
+    code = tmux("display-message", "-p", "-t", SESSION_TARGET, "#{pane_id}")
     tmux("rename-window", "-t", code, "notes")
     tmux("send-keys", "-t", code, "nvim .", "Enter")
 
@@ -419,7 +428,7 @@ wins, which is deterministic and independent of your locale.
 
 The configurations that lose are simply ignored. If a specific configuration should build on a
 shared one, remember that configurations are ordinary executables: call the shared file
-yourself. `SESSION`, `ROOT` and `STATE_DIR` are already in the environment, so it behaves
+yourself. `SESSION`, `SESSION_TARGET`, `ROOT` and `STATE_DIR` are already in the environment, so it behaves
 exactly as if it had claimed the directory itself -- though a shared configuration and its
 caller are then writing into one `STATE_DIR`, so give the files distinct names:
 
@@ -467,7 +476,7 @@ slow commands with `&` so they don't block startup; their output is captured in 
 
 ```bash
   start)
-    code=$(tmux display-message -p -t "$SESSION" '#{pane_id}')
+    code=$(tmux display-message -p -t "$SESSION_TARGET" '#{pane_id}')
     tmux send-keys -t "$code" 'nvim' Enter
 
     echo "$(date '+%Y-%m-%d %H:%M:%S'): Starting my webapp"
