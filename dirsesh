@@ -18,9 +18,9 @@ This is the whole of what dirsesh is.
 
   dirsesh config-match [path]                    # Configurations claiming a path (defaults to the current directory)
 
-  dirsesh find [path]                            # The session started at a path (defaults to the current directory)
+  dirsesh get-name [path]                        # The session started at a path (defaults to the current directory)
 
-  dirsesh path <session>                         # The path a session was started at
+  dirsesh get-path <session>                     # The path a session was started at
 
   dirsesh init                                   # Install dirsesh's tmux hooks (put this in tmux.conf)
 
@@ -59,10 +59,12 @@ and each one stands in for a command you would otherwise write by hand.
 
   Managing the sessions once they are open -- tmux, rather than `at`:
 
-  dirsesh switch [session]                       # Switch to another running session
+  dirsesh switch [-p] [session]                  # Switch to another running session
+    -p                                           # Show the picker in a tmux popup, sized to fit the sessions listed
     session                                      # Switch straight to this one instead of picking
   dirsesh last                                   # Switch back to the session you came from
-  dirsesh kill [session]                         # Kill a running session
+  dirsesh kill [-p] [session]                    # Kill a running session
+    -p                                           # Show the picker in a tmux popup, sized to fit the sessions listed
     session                                      # Kill this one instead of picking
   dirsesh logs [session]                         # Browse the logs a dirsesh configuration wrote
     session                                      # Browse only this session's logs
@@ -269,10 +271,10 @@ case "$command" in
   # here reaches for anything under `extras` below, with the one exception
   # noted on `init`.
 
-  # at, config-match, find and path are verbs of one program: they share the
+  # at, config-match, get-name and get-path are verbs of one program: they share the
   # configuration lookup and the session bookkeeping, so they share a file,
   # and the verb is passed on rather than swallowed here.
-  at | config-match | find | path)
+  at | config-match | get-name | get-path)
     # Passing the verb on puts -help in second position, which is not where
     # run_src looks for it, so it is answered here instead.
     if [ "$1" = "-help" ]; then

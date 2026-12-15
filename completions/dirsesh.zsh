@@ -19,8 +19,8 @@ _dirsesh_commands() {
     local commands=(
         'at:Start a session at a directory'
         'config-match:Configurations claiming a path, best first'
-        'find:The session started at a path'
-        'path:The path a session was started at'
+        'get-name:The session started at a path'
+        'get-path:The path a session was started at'
         'init:Install the tmux hooks dirsesh works through'
         'ls:Open a session at a directory under $HOME'
         'git:Open a session at a git repository under $HOME'
@@ -88,11 +88,11 @@ _dirsesh() {
                 'options:option:(-noconfig -name)'
             (( CURRENT == 2 )) && compadd -- -help
             ;;
-        config-match | find)
+        config-match | get-name)
             _files -/
             (( CURRENT == 2 )) && compadd -- -help
             ;;
-        path)
+        get-path)
             if (( CURRENT == 2 )); then
                 _dirsesh_sessions
                 compadd -- -help
