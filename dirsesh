@@ -18,6 +18,8 @@ This is the whole of what dirsesh is.
 
   dirsesh config-match [path]                    # Configurations claiming a path (defaults to the current directory)
 
+  dirsesh find [path]                            # The session started at a path (defaults to the current directory)
+
   dirsesh init                                   # Install dirsesh's tmux hooks (put this in tmux.conf)
 
 EXTRAS -- conveniences built on the core. Nothing above calls anything below,
@@ -265,10 +267,10 @@ case "$command" in
   # here reaches for anything under `extras` below, with the one exception
   # noted on `init`.
 
-  # at and config-match are two verbs of one program: they share the
+  # at, config-match and find are verbs of one program: they share the
   # configuration lookup and the session bookkeeping, so they share a file,
   # and the verb is passed on rather than swallowed here.
-  at | config-match)
+  at | config-match | find)
     # Passing the verb on puts -help in second position, which is not where
     # run_src looks for it, so it is answered here instead.
     if [ "$1" = "-help" ]; then

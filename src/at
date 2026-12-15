@@ -15,6 +15,7 @@
 # rather than splitting them off from the helpers they are written in terms of:
 #
 #   dirsesh config-match [path]   Configurations claiming a path (defaults to the current directory)
+#   dirsesh find [path]           The session `dirsesh at` started at a path (defaults to the current directory)
 #   dirsesh init                  Install the session-closed hook that cleans up configured sessions
 #
 # A configuration is an executable program under
@@ -648,6 +649,39 @@ match_configs() {
   printf '%s\n' "$ranked"
 }
 
+find_session() {
+  # Print the name of the session `dirsesh at` started at a directory, and exit
+  # 1 saying nothing when there is none. It is the lookup `at` does before
+  # creating anything, made askable: sessions are identified by the directory
+  # they were started at, and that record is not something a caller should read
+  # for itself.
+  #
+  # Silent on no match, unlike config-match: "no session" is the ordinary answer
+  # for a caller that is asking, and notify would flash it on the tmux status
+  # line every time.
+  #
+  # The directory need not exist any more. Cleaning up after a deleted worktree
+  # is the main reason to ask, so a missing path is resolved through its parent
+  # instead, which is how it was recorded when it did exist.
+  #
+  # Args:
+  #   $1: path: directory to look up; defaults to the current directory
+  local path="${1:-$PWD}"
+
+  path="${path/#\~/$HOME}"
+
+  local resolved parent
+  if resolved=$(cd "$path" 2>/dev/null && pwd -P); then
+    :
+  elif parent=$(cd "$(dirname "$path")" 2>/dev/null && pwd -P); then
+    resolved="$parent/$(basename "$path")"
+  else
+    resolved="$path"
+  fi
+
+  session_for_path "$resolved"
+}
+
 ###################################################
 # the session: where every path ends up #
 ###################################################
@@ -891,6 +925,9 @@ case "$command" in
     ;;
   config-match)
     match_configs "$1"
+    ;;
+  find)
+    find_session "$1"
     ;;
   init)
     init_hook

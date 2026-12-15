@@ -26,7 +26,7 @@ _dirsesh_completions() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     cmd="${COMP_WORDS[1]}"
 
-    subcmds="at config-match init"
+    subcmds="at config-match find init"
     subcmds="$subcmds ls git git-wt z zi"
     subcmds="$subcmds bm bm-set bm-rm bm-status bm-status-init"
     subcmds="$subcmds switch last kill logs help"
@@ -45,7 +45,7 @@ _dirsesh_completions() {
             COMPREPLY=($(compgen -d -W "-noconfig -name -help" -- "$cur"))
             return 0
             ;;
-        config-match)
+        config-match | find)
             COMPREPLY=($(compgen -d -W "-help" -- "$cur"))
             return 0
             ;;

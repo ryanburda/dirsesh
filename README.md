@@ -99,15 +99,21 @@ a configuration. Everything else closes exactly as it would on a server with no 
 
 ### Batteries included
 
-Three commands are the core:
+Four commands are the core:
 
 ```bash
 dirsesh at <path>          # a session at a directory
 dirsesh config-match       # which configuration claims a directory
+dirsesh find               # which session is at a directory
 dirsesh init               # the tmux hook teardown runs through
 ```
 
-That is what the three sections above describe, and it is the whole of what `dirsesh` is.
+That is what the sections above describe, and it is the whole of what `dirsesh` is.
+
+`dirsesh find [path]` prints the name of the session `dirsesh at` started at a directory and
+exits 1, printing nothing, when there is none. It is the lookup `at` makes before creating a
+session, so scripts can ask it instead of guessing from `#{session_path}`, which drifts. The
+directory need not exist, so a session can still be found after its directory is deleted.
 
 Everything else is conventient extras. 
 
@@ -151,6 +157,7 @@ This is the whole of what dirsesh is.
     -name[=NAME]                                 # Name the session; prompts for one if NAME is not given
 
   dirsesh config-match [path]                    # Configurations claiming a path (defaults to the current directory)
+  dirsesh find [path]                            # The session started at a path (defaults to the current directory)
 
   dirsesh init                                   # Install dirsesh's tmux hooks (put this in tmux.conf)
 
