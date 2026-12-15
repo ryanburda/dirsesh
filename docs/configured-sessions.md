@@ -307,9 +307,8 @@ should print the same string a bash one would.
 
 ## Naming the session
 
-A session is named after the directory it starts at: the sanitized basename, or `repo/worktree`
-inside a git worktree. The `name` verb replaces that for every directory the configuration
-claims:
+A session is named by default with the four lowercase alphanumeric characters taken from a hash of its path.
+The `name` verb replaces that for every directory the configuration claims:
 
 ```bash
   name)

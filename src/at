@@ -212,39 +212,34 @@ client_size() {
 }
 
 default_session_name() {
-  # Derive a session name for a directory: repo/worktree for a linked
-  # worktree, the sanitized basename otherwise. Two worktrees whose paths end
-  # in the same segment derive the same name; that is caught later as a name
-  # collision, since a session is identified by its path.
+  # Derive a session name for a directory: four lowercase alphanumeric
+  # characters taken from a hash of its path. Stable for a given path, so the
+  # same directory is always named alike. Base 36 gives 36^4 (~1.7M) names to
+  # hex's 16^4 (~65K). Lowercase only: a session's logs live in a directory
+  # of the same name, and a case-insensitive filesystem would merge `aB3x`
+  # with `ab3x`. Two paths can still hash alike; that is caught later as a
+  # name collision, since a session is identified by its path.
   #
   # Args:
   #   $1: path: directory to derive the session name from
-  local path="$1"
+  local path="$1" hash
 
-  # The directory's own leaf. This is the whole answer unless $path turns out to be a worktree.
-  local name=$(sanitize_session_name "$(basename "$path")")
-
-  # Is $path a linked worktree? Its git dir is <common dir>/worktrees/<name>
-  # and holds a gitdir file. Both are tested: inside a subdirectory of an
-  # ordinary repo, rev-parse also answers absolutely.
-  local git_dir=$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null)
-  if [ -n "$git_dir" ] && [ -f "$git_dir/gitdir" ] &&
-    [ "$(basename "$(dirname "$git_dir")")" = "worktrees" ]; then
-
-    # It is: prefix $name with the repo's own leaf, taken from <common dir>.
-    # Sanitized separately, so the joining `/` is the only one: a worktree
-    # directory named v1.2 would otherwise put a `.` in the name.
-    local common_dir=$(dirname "$(dirname "$git_dir")")
-    local repo_leaf=$(basename "$common_dir")
-
-    # Step over conventional bare-repo wrappers: worktrees of ~/code/api/.bare
-    # belong to `api`, not `.bare`.
-    case "$repo_leaf" in
-      .bare | .git) repo_leaf=$(basename "$(dirname "$common_dir")") ;;
-    esac
-
-    name="$(sanitize_session_name "$repo_leaf")/$name"
+  # shasum ships with macOS, sha1sum with GNU coreutils.
+  if command -v shasum >/dev/null 2>&1; then
+    hash=$(printf '%s' "$path" | shasum)
+  elif command -v sha1sum >/dev/null 2>&1; then
+    hash=$(printf '%s' "$path" | sha1sum)
+  else
+    hash=$(printf '%s' "$path" | cksum | awk '{ printf "%08x", $1 }')
   fi
+
+  # The first 32 bits of the hash, written as four base-36 digits.
+  local alphabet=0123456789abcdefghijklmnopqrstuvwxyz
+  local n=$((16#${hash:0:8} % 1679616)) name="" i
+  for i in 1 2 3 4; do
+    name="${alphabet:$((n % 36)):1}$name"
+    n=$((n / 36))
+  done
 
   echo "$name"
 }
