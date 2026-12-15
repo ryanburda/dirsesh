@@ -2,8 +2,7 @@
 #
 # switch: switch to another running tmux session, chosen with fzf.
 #
-# Usage: dirsesh switch [-b] [-p] [session]
-#   -b       Hide the git branch each session's directory is on
+# Usage: dirsesh switch [-p] [session]
 #   -p       Show the picker in a tmux popup, sized to fit the sessions listed
 #   session  Switch straight to this session instead of showing the picker.
 #
@@ -20,29 +19,22 @@ notify() {
   fi
 }
 
-branch_of() {
-  # The git branch a directory is on: "(detached)" for a detached HEAD, "-"
-  # for a directory that is not a git repository at all.
+tilde_path() {
+  # A path with $HOME shortened to ~, for display.
   #
   # Args:
   #   $1: path
-  local path="$1" branch
-  branch=$(git -C "$path" branch --show-current 2>/dev/null)
-  if [ -z "$branch" ]; then
-    if git -C "$path" rev-parse --git-dir >/dev/null 2>&1; then
-      branch="(detached)"
-    else
-      branch="-"
-    fi
-  fi
-  echo "$branch"
+  local path="$1"
+  case "$path" in
+    "$HOME") echo "~" ;;
+    "$HOME"/*) echo "~${path#"$HOME"}" ;;
+    *) echo "$path" ;;
+  esac
 }
 
-show_branch=1
 popup=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    -b) show_branch=""; shift ;;
     -p) popup=1; shift ;;
     *) break ;;
   esac
@@ -53,9 +45,7 @@ session="$1"
 # No session given: pick one with fzf.
 if [ -z "$session" ]; then
   # Formatted rather than cut out of `tmux ls`, which would split a name at
-  # its first colon. The path rides along whether or not -b was given, since
-  # it is what a branch lookup needs and dropping it for the plain case would
-  # only complicate the code below for no real saving.
+  # its first colon. The directory rides along as the second column.
   session_data=$(tmux list-sessions -F '#{session_name}	#{session_path}' 2>/dev/null)
 
   if [ -z "$session_data" ]; then
@@ -95,48 +85,37 @@ if [ -z "$session" ]; then
       exit 1
     fi
 
-    # The "session"/"branch" labels only count toward the width when
-    # branches are shown, since that is the one case where they are drawn
-    # as a header -- the plain list (-b) has no column of its own to line
-    # up, so nothing there is ever as wide as the labels.
-    max_name=0
-    max_branch=0
-    if [ -n "$show_branch" ]; then
-      name_label='session' branch_label='branch'
-      max_name=${#name_label}
-      max_branch=${#branch_label}
-    fi
+    # The "session"/"directory" labels count toward the width too, since
+    # they are drawn as a header above the columns.
+    name_label='session' path_label='directory'
+    max_name=${#name_label}
+    max_path=${#path_label}
     [ -n "$current" ] && (( ${#current} > max_name )) && max_name=${#current}
 
     session_count=0
     while IFS=$'\t' read -r name path; do
       (( ${#name} > max_name )) && max_name=${#name}
-      if [ -n "$show_branch" ]; then
-        branch=$(branch_of "$path")
-        (( ${#branch} > max_branch )) && max_branch=${#branch}
-      fi
+      path=$(tilde_path "$path")
+      (( ${#path} > max_path )) && max_path=${#path}
       session_count=$((session_count + 1))
     done <<< "$session_data"
 
-    if [ -n "$current" ] && [ -n "$show_branch" ]; then
-      branch=$(branch_of "$current_path")
-      (( ${#branch} > max_branch )) && max_branch=${#branch}
+    if [ -n "$current" ]; then
+      path=$(tilde_path "$current_path")
+      (( ${#path} > max_path )) && max_path=${#path}
     fi
 
-    # Width: the longest row fzf will draw -- name plus, with branches
-    # shown, the gap and the longest branch -- or the prompt itself if that
-    # is somehow longer. +6 on top of that: 2 columns for the popup's
-    # border, 3 for fzf's own chrome (a gutter down the left of every row
-    # plus a column of slack on the right, measured against fzf 0.74's
-    # default theme), and 1 more to spare in case a wider pointer or a
-    # scrollbar asks for it.
-    content_width=$max_name
-    [ -n "$show_branch" ] && content_width=$((max_name + 2 + max_branch))
+    # Width: the longest row fzf will draw -- name, the gap, and the longest
+    # directory -- or the prompt itself if that is somehow longer. +6 on top
+    # of that: 2 columns for the popup's border, 3 for fzf's own chrome (a
+    # gutter down the left of every row plus a column of slack on the right,
+    # measured against fzf 0.74's default theme), and 1 more to spare in
+    # case a wider pointer or a scrollbar asks for it.
+    content_width=$((max_name + 2 + max_path))
     prompt_width=${#prompt_text}
     (( prompt_width > content_width )) && content_width=$prompt_width
 
-    header_lines=0
-    [ -n "$show_branch" ] && header_lines=1
+    header_lines=1
     [ -n "$current" ] && header_lines=$((header_lines + 1))
 
     # Height: one row per session, the header row(s) above them, fzf's
@@ -156,51 +135,40 @@ if [ -z "$session" ]; then
     # the one ceiling nothing -- not even the minimum -- gets to exceed.
     client_width=$(tmux display-message -p '#{client_width}')
     client_height=$(tmux display-message -p '#{client_height}')
-    (( popup_width > client_width )) && popup_width=$client_width
-    (( popup_height > client_height )) && popup_height=$client_height
+    [ -n "$client_width" ] && (( popup_width > client_width )) && popup_width=$client_width
+    [ -n "$client_height" ] && (( popup_height > client_height )) && popup_height=$client_height
 
-    popup_cmd="dirsesh switch"
-    [ -z "$show_branch" ] && popup_cmd="$popup_cmd -b"
-
-    tmux popup -w "$popup_width" -h "$popup_height" -E "$popup_cmd"
+    tmux popup -w "$popup_width" -h "$popup_height" -E "dirsesh switch"
     exit $?
   fi
 
-  if [ -n "$show_branch" ]; then
-    # The session name rides along in a first column fzf is told not to
-    # display, so it can be recovered after the row is styled and padded for
-    # the branch column beside it. The current session is folded into the
-    # width too, so its header row lines up with the columns below it even
-    # when its name is the longest one around.
-    name_label='session' branch_label='branch'
-    max_name=${#name_label}
-    [ -n "$current" ] && (( ${#current} > max_name )) && max_name=${#current}
-    while IFS=$'\t' read -r name _; do
-      (( ${#name} > max_name )) && max_name=${#name}
-    done <<< "$session_data"
+  # The session name rides along in a first column fzf is told not to
+  # display, so it can be recovered after the row is padded for the
+  # directory column beside it. The current session is folded into the
+  # width too, so its header row lines up with the columns below it even
+  # when its name is the longest one around.
+  name_label='session' path_label='directory'
+  max_name=${#name_label}
+  [ -n "$current" ] && (( ${#current} > max_name )) && max_name=${#current}
+  while IFS=$'\t' read -r name _; do
+    (( ${#name} > max_name )) && max_name=${#name}
+  done <<< "$session_data"
 
-    fzf_input=$(printf '%s\n' "$session_data" | while IFS=$'\t' read -r name path; do
-      printf '%s\t%-*s  \033[33m%s\033[0m\n' "$name" "$max_name" "$name" "$(branch_of "$path")"
-    done)
+  fzf_input=$(printf '%s\n' "$session_data" | while IFS=$'\t' read -r name path; do
+    printf '%s\t%-*s  \033[2m%s\033[0m\n' "$name" "$max_name" "$name" "$(tilde_path "$path")"
+  done)
 
-    header="$(printf '\033[2m%-*s\033[0m  \033[2;33m%s\033[0m' "$max_name" "$name_label" "$branch_label")"
-    if [ -n "$current" ]; then
-      # Dim rather than the list's own colors: the current session is not
-      # a choice on this list, just context for it.
-      header="$(printf '\033[2m%-*s\033[0m  \033[2;33m%s\033[0m' "$max_name" "$current" "$(branch_of "$current_path")")"$'\n'"$header"
-    fi
-    fzf_args+=(--header "$header")
-
-    session=$(echo "$fzf_input" \
-      | fzf --ansi --with-nth=2 --delimiter=$'\t' "${fzf_args[@]}" \
-      | cut -f1)
-  else
-    if [ -n "$current" ]; then
-      fzf_args+=(--header "$(printf '\033[2m%s\033[0m' "$current")")
-    fi
-    sessions=$(printf '%s\n' "$session_data" | cut -f1)
-    session=$(echo "$sessions" | fzf "${fzf_args[@]}")
+  header="$(printf '\033[2m%-*s  %s\033[0m' "$max_name" "$name_label" "$path_label")"
+  if [ -n "$current" ]; then
+    # Dim rather than the list's own colors: the current session is not
+    # a choice on this list, just context for it.
+    header="$(printf '\033[2m%-*s  %s\033[0m' "$max_name" "$current" "$(tilde_path "$current_path")")"$'\n'"$header"
   fi
+  fzf_args+=(--header "$header")
+
+  session=$(echo "$fzf_input" \
+    | fzf --ansi --with-nth=2 --delimiter=$'\t' "${fzf_args[@]}" \
+    | cut -f1)
 
   [ -n "$session" ] || exit 0
 fi

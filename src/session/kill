@@ -2,8 +2,8 @@
 #
 # kill: kill a running tmux session, chosen with fzf.
 #
-# Usage: dirsesh kill [-b] [session]
-#   -b       Hide the git branch each session's directory is on
+# Usage: dirsesh kill [-p] [session]
+#   -p       Show the picker in a tmux popup, sized to fit the sessions listed
 #   session  Kill this session instead of showing the picker.
 #
 # Every session is listed, the current one included: killing the session you
@@ -19,9 +19,22 @@ notify() {
   fi
 }
 
-show_branch=1
-if [ "$1" = "-b" ]; then
-  show_branch=""
+tilde_path() {
+  # A path with $HOME shortened to ~, for display.
+  #
+  # Args:
+  #   $1: path
+  local path="$1"
+  case "$path" in
+    "$HOME") echo "~" ;;
+    "$HOME"/*) echo "~${path#"$HOME"}" ;;
+    *) echo "$path" ;;
+  esac
+}
+
+popup=""
+if [ "$1" = "-p" ]; then
+  popup=1
   shift
 fi
 
@@ -30,9 +43,7 @@ session="$1"
 # No session given: pick one with fzf.
 if [ -z "$session" ]; then
   # Formatted rather than cut out of `tmux ls`, which would split a name at
-  # its first colon. The path rides along whether or not -b was given, since
-  # it is what a branch lookup needs and dropping it for the plain case would
-  # only complicate the code below for no real saving.
+  # its first colon. The directory rides along as the second column.
   session_data=$(tmux list-sessions -F '#{session_name}	#{session_path}' 2>/dev/null)
 
   if [ -z "$session_data" ]; then
@@ -40,37 +51,74 @@ if [ -z "$session" ]; then
     exit 1
   fi
 
-  if [ -n "$show_branch" ]; then
-    # The session name rides along in a first column fzf is told not to
-    # display, so it can be recovered after the row is styled and padded for
-    # the branch column beside it.
-    name_label='session' branch_label='branch'
-    max_name=${#name_label}
-    while IFS=$'\t' read -r name _; do
+  prompt_text='Kill Session > '
+
+  # -p: rather than build the picker here, size a popup to fit what it is
+  # about to list and hand the actual picking to a plain `kill` run inside
+  # it. -p is not forwarded, so that inner run falls straight through to the
+  # fzf below instead of opening a popup of its own.
+  if [ -n "$popup" ]; then
+    if [ -z "$TMUX" ]; then
+      notify "Error: -p requires running inside tmux"
+      exit 1
+    fi
+
+    # The "session"/"directory" labels count toward the width too, since
+    # they are drawn as a header above the columns.
+    max_name=7 max_path=9 session_count=0
+    while IFS=$'\t' read -r name path; do
       (( ${#name} > max_name )) && max_name=${#name}
+      path=$(tilde_path "$path")
+      (( ${#path} > max_path )) && max_path=${#path}
+      session_count=$((session_count + 1))
     done <<< "$session_data"
 
-    fzf_input=$(printf '%s\n' "$session_data" | while IFS=$'\t' read -r name path; do
-      branch=$(git -C "$path" branch --show-current 2>/dev/null)
-      if [ -z "$branch" ]; then
-        if git -C "$path" rev-parse --git-dir >/dev/null 2>&1; then
-          branch="(detached)"
-        else
-          branch="-"
-        fi
-      fi
-      printf '%s\t%-*s  \033[33m%s\033[0m\n' "$name" "$max_name" "$name" "$branch"
-    done)
+    # Width: the longest row fzf will draw, or the prompt if that is longer.
+    # +6 on top: 2 columns for the popup's border, 3 for fzf's own chrome (a
+    # gutter down the left plus a column of slack on the right, measured
+    # against fzf 0.74's default theme), and 1 more to spare.
+    content_width=$((max_name + 2 + max_path))
+    (( ${#prompt_text} > content_width )) && content_width=${#prompt_text}
 
-    header="$(printf '\033[2m%-*s\033[0m  \033[2;33m%s\033[0m' "$max_name" "$name_label" "$branch_label")"
+    # Height: one row per session, the header row, fzf's search line and the
+    # match-count line above it, +2 for the border and +1 of breathing room
+    # at the bottom. Falling short by even one row drops a session off the
+    # list and puts fzf into scroll mode.
+    popup_width=$((content_width + 6))
+    popup_height=$((session_count + 1 + 2 + 2 + 1))
 
-    session=$(echo "$fzf_input" \
-      | fzf --ansi --with-nth=2 --delimiter=$'\t' --cycle --prompt "Kill Session > " --header "$header" \
-      | cut -f1)
-  else
-    sessions=$(printf '%s\n' "$session_data" | cut -f1)
-    session=$(echo "$sessions" | fzf --cycle --prompt "Kill Session > ")
+    (( popup_width < 20 )) && popup_width=20
+    (( popup_height < 6 )) && popup_height=6
+
+    # The client clamp runs last: a small client is the one ceiling nothing,
+    # not even the minimum, gets to exceed.
+    client_width=$(tmux display-message -p '#{client_width}')
+    client_height=$(tmux display-message -p '#{client_height}')
+    [ -n "$client_width" ] && (( popup_width > client_width )) && popup_width=$client_width
+    [ -n "$client_height" ] && (( popup_height > client_height )) && popup_height=$client_height
+
+    tmux popup -w "$popup_width" -h "$popup_height" -E "dirsesh kill"
+    exit $?
   fi
+
+  # The session name rides along in a first column fzf is told not to
+  # display, so it can be recovered after the row is padded for the
+  # directory column beside it.
+  name_label='session' path_label='directory'
+  max_name=${#name_label}
+  while IFS=$'\t' read -r name _; do
+    (( ${#name} > max_name )) && max_name=${#name}
+  done <<< "$session_data"
+
+  fzf_input=$(printf '%s\n' "$session_data" | while IFS=$'\t' read -r name path; do
+    printf '%s\t%-*s  \033[2m%s\033[0m\n' "$name" "$max_name" "$name" "$(tilde_path "$path")"
+  done)
+
+  header="$(printf '\033[2m%-*s  %s\033[0m' "$max_name" "$name_label" "$path_label")"
+
+  session=$(echo "$fzf_input" \
+    | fzf --ansi --with-nth=2 --delimiter=$'\t' --cycle --prompt "$prompt_text" --header "$header" \
+    | cut -f1)
 
   [ -n "$session" ] || exit 0
 fi

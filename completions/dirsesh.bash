@@ -49,14 +49,26 @@ _dirsesh_completions() {
             COMPREPLY=($(compgen -d -W "-help" -- "$cur"))
             return 0
             ;;
-        switch | kill)
-            # -b can precede the session name, so it may land in position 2 or 3.
+        switch)
+            # -p can precede the session name, so it may land in position 2 or 3.
             case "$COMP_CWORD" in
                 2)
-                    COMPREPLY=($(compgen -W "-help -b $(_dirsesh_sessions)" -- "$cur"))
+                    COMPREPLY=($(compgen -W "-help -p $(_dirsesh_sessions)" -- "$cur"))
                     ;;
                 3)
-                    [ "${COMP_WORDS[2]}" = "-b" ] && COMPREPLY=($(compgen -W "$(_dirsesh_sessions)" -- "$cur"))
+                    [ "${COMP_WORDS[2]}" = "-p" ] && COMPREPLY=($(compgen -W "$(_dirsesh_sessions)" -- "$cur"))
+                    ;;
+            esac
+            return 0
+            ;;
+        kill)
+            # -p can precede the session name, so it may land in position 2 or 3.
+            case "$COMP_CWORD" in
+                2)
+                    COMPREPLY=($(compgen -W "-help -p $(_dirsesh_sessions)" -- "$cur"))
+                    ;;
+                3)
+                    [ "${COMP_WORDS[2]}" = "-p" ] && COMPREPLY=($(compgen -W "$(_dirsesh_sessions)" -- "$cur"))
                     ;;
             esac
             return 0
