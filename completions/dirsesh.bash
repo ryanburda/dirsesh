@@ -26,7 +26,7 @@ _dirsesh_completions() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     cmd="${COMP_WORDS[1]}"
 
-    subcmds="at config-match find init"
+    subcmds="at config-match find path init"
     subcmds="$subcmds ls git git-wt z zi"
     subcmds="$subcmds bm bm-set bm-rm bm-status bm-status-init"
     subcmds="$subcmds switch last kill logs help"
@@ -47,6 +47,10 @@ _dirsesh_completions() {
             ;;
         config-match | find)
             COMPREPLY=($(compgen -d -W "-help" -- "$cur"))
+            return 0
+            ;;
+        path)
+            [ "$COMP_CWORD" = 2 ] && COMPREPLY=($(compgen -W "-help $(_dirsesh_sessions)" -- "$cur"))
             return 0
             ;;
         switch)

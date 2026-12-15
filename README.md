@@ -99,13 +99,14 @@ a configuration. Everything else closes exactly as it would on a server with no 
 
 ### Batteries included
 
-Four commands are the core:
+Five commands are the core:
 
 ```bash
-dirsesh at <path>          # a session at a directory
-dirsesh config-match       # which configuration claims a directory
-dirsesh find               # which session is at a directory
-dirsesh init               # the tmux hook teardown runs through
+dirsesh at <path>             # a session at a directory
+dirsesh config-match [path]   # which configuration claims a directory
+dirsesh find [path]           # which session is at a directory
+dirsesh path <session>        # which directory a session is at
+dirsesh init                  # the tmux hook teardown runs through
 ```
 
 That is what the sections above describe, and it is the whole of what `dirsesh` is.
@@ -114,6 +115,10 @@ That is what the sections above describe, and it is the whole of what `dirsesh` 
 exits 1, printing nothing, when there is none. It is the lookup `at` makes before creating a
 session, so scripts can ask it instead of guessing from `#{session_path}`, which drifts. The
 directory need not exist, so a session can still be found after its directory is deleted.
+
+`dirsesh path <session>` is the reverse: it prints the path the named session was started at and
+exits 1, printing nothing, when there is no such session. A session dirsesh did not start has no
+record, so it is answered with tmux's own `#{session_path}`.
 
 Everything else is conventient extras. 
 
@@ -158,6 +163,8 @@ This is the whole of what dirsesh is.
 
   dirsesh config-match [path]                    # Configurations claiming a path (defaults to the current directory)
   dirsesh find [path]                            # The session started at a path (defaults to the current directory)
+
+  dirsesh path <session>                         # The path a session was started at
 
   dirsesh init                                   # Install dirsesh's tmux hooks (put this in tmux.conf)
 

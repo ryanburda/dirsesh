@@ -20,6 +20,7 @@ _dirsesh_commands() {
         'at:Start a session at a directory'
         'config-match:Configurations claiming a path, best first'
         'find:The session started at a path'
+        'path:The path a session was started at'
         'init:Install the tmux hooks dirsesh works through'
         'ls:Open a session at a directory under $HOME'
         'git:Open a session at a git repository under $HOME'
@@ -90,6 +91,12 @@ _dirsesh() {
         config-match | find)
             _files -/
             (( CURRENT == 2 )) && compadd -- -help
+            ;;
+        path)
+            if (( CURRENT == 2 )); then
+                _dirsesh_sessions
+                compadd -- -help
+            fi
             ;;
         switch)
             # -p can precede the session name, so it may land in position 2 or 3.
