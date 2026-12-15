@@ -214,39 +214,6 @@ client_size() {
   echo "$width $height"
 }
 
-default_session_name() {
-  # Derive a session name for a directory: four lowercase alphanumeric
-  # characters taken from a hash of its path. Stable for a given path, so the
-  # same directory is always named alike. Base 36 gives 36^4 (~1.7M) names to
-  # hex's 16^4 (~65K). Lowercase only: a session's logs live in a directory
-  # of the same name, and a case-insensitive filesystem would merge `aB3x`
-  # with `ab3x`. Two paths can still hash alike; that is caught later as a
-  # name collision, since a session is identified by its path.
-  #
-  # Args:
-  #   $1: path: directory to derive the session name from
-  local path="$1" hash
-
-  # shasum ships with macOS, sha1sum with GNU coreutils.
-  if command -v shasum >/dev/null 2>&1; then
-    hash=$(printf '%s' "$path" | shasum)
-  elif command -v sha1sum >/dev/null 2>&1; then
-    hash=$(printf '%s' "$path" | sha1sum)
-  else
-    hash=$(printf '%s' "$path" | cksum | awk '{ printf "%08x", $1 }')
-  fi
-
-  # The first 32 bits of the hash, written as four base-36 digits.
-  local alphabet=0123456789abcdefghijklmnopqrstuvwxyz
-  local n=$((16#${hash:0:8} % 1679616)) name="" i
-  for i in 1 2 3 4; do
-    name="${alphabet:$((n % 36)):1}$name"
-    n=$((n / 36))
-  done
-
-  echo "$name"
-}
-
 config_files() {
   # Paths of the configuration files under $CONFIG_DIR, one per line.
   # A configuration is an executable program; dirsesh runs it with a verb and
@@ -396,11 +363,12 @@ report_name_collision() {
 }
 
 session_name_prompt() {
-  # Prompt for a session name, offering $2 as the default. Echoes the name.
+  # Prompt for a session name, offering $2 as the default. Echoes the name,
+  # or nothing when $2 is empty and the answer is too: tmux then names it.
   #
   # Args:
   #   $1: path: the directory the session will be created at
-  #   $2: session_name: the name to offer as the default
+  #   $2: session_name: the name to offer as the default; may be empty
   #   $3: quiet: optional; any value suppresses the path header
   local path="$1"
   local session_name="$2"
@@ -409,7 +377,9 @@ session_name_prompt() {
   [ -n "$quiet" ] || printf "%s\n" "$(tput setaf 8)$path$(tput sgr0)" >&2
   while true; do
     local prompt="Enter session name"
-    if ! tmux has-session -t "=$session_name" 2>/dev/null; then
+    if [ -z "$session_name" ]; then
+      prompt="$prompt [$(tput setaf 4)next number$(tput sgr0)]"
+    elif ! tmux has-session -t "=$session_name" 2>/dev/null; then
       prompt="$prompt [$(tput setaf 4)${session_name}$(tput sgr0)]"
     fi
     # A read that cannot be answered ends this rather than looping: under
@@ -434,6 +404,7 @@ session_name_prompt() {
     esac
 
     session_name="$candidate"
+    [ -n "$session_name" ] || break
     if ! tmux has-session -t "=$session_name" 2>/dev/null; then
       break
     fi
@@ -768,10 +739,12 @@ session_at() {
     notify "dirsesh: no session-closed hook; '$(config_name_for_file "$matching_file")' kill will not run. Add 'run-shell \"dirsesh init\"' to your tmux.conf"
   fi
 
-  # The configuration's name if it has an opinion, the directory's otherwise.
+  # The configuration's name if it has an opinion. Otherwise empty, and tmux
+  # names the session itself when it is created: the next number in its count, skipping any already taken,
+  # the same as a bare `tmux new-session`, so sessions made either way share
+  # one run of numbers.
   local session_name=""
   [ -n "$matching_file" ] && session_name=$(config_session_name "$matching_file" "$selected")
-  [ -n "$session_name" ] || session_name=$(default_session_name "$selected")
 
   case "$name_mode" in
     value)
@@ -806,7 +779,7 @@ session_at() {
       # name is a genuine collision: two directories whose names landed on the
       # same string. Switching there would go somewhere that was not asked for,
       # so report it and ask for a name.
-      if tmux has-session -t "=$session_name" 2>/dev/null; then
+      if [ -n "$session_name" ] && tmux has-session -t "=$session_name" 2>/dev/null; then
         local taken="$session_name" existing_path
         existing_path=$(path_for_session "$taken")
         report_name_collision "$taken" "$selected" "$existing_path"
@@ -827,9 +800,14 @@ session_at() {
 
   # Sized up front: tmux creates detached sessions at 80x24, and percentage
   # splits made before the client attaches drift once the real size arrives.
-  local session_id
-  session_id=$(tmux new-session -d -P -F '#{session_id}' -s "$session_name" -c "$selected" \
+  #
+  # With no name of its own the session is left to tmux, so what it was called
+  # is read back rather than assumed.
+  local session_id created
+  created=$(tmux new-session -d -P -F $'#{session_id}\t#{session_name}' \
+    ${session_name:+-s "$session_name"} -c "$selected" \
     ${width:+-x "$width"} ${height:+-y "$height"}) || exit 1
+  IFS=$'\t' read -r session_id session_name <<< "$created"
 
   # Record the directory in the session's state directory; this is what
   # identifies it. Every session `dirsesh at` builds gets one, configured or

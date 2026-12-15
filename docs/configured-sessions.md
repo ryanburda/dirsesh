@@ -307,7 +307,7 @@ should print the same string a bash one would.
 
 ## Naming the session
 
-A session is named by default with the four lowercase alphanumeric characters taken from a hash of its path.
+A session is named by default the way tmux names one: the next number in tmux's count, skipping any already taken as a session name. Sessions made with `dirsesh at` and with a bare `tmux new-session` share one run of numbers.
 The `name` verb replaces that for every directory the configuration claims:
 
 ```bash
@@ -318,7 +318,7 @@ The `name` verb replaces that for every directory the configuration claims:
 ```
 
 Only the first line of output is used, whitespace-trimmed. A configuration that does not handle
-`name`, prints nothing, or fails gets the default derivation; a naming scheme with no opinion
+`name`, prints nothing, or fails gets the default name; a naming scheme with no opinion
 about a particular directory is normal and should not wedge dirsesh. What it does print is
 sanitized rather than refused (every character outside `[A-Za-z0-9_-/]` becomes `_`), since
 names usually come from things the configuration does not control: `feature/v1.2` is a
