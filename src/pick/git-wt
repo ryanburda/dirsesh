@@ -143,9 +143,9 @@ if [ -n "$popup" ]; then
 fi
 
 fzf_input=$(echo "$worktree_data" | while IFS=$'\t' read -r wt branch; do
-  printf '%s\t%-*s  \033[32m%-*s\033[0m\n' "$wt" "$max_path" "${wt/#"$HOME"/\~}" "$max_branch" "$branch"
+  printf '%s\t%-*s  \033[34m%-*s\033[0m\n' "$wt" "$max_path" "${wt/#"$HOME"/\~}" "$max_branch" "$branch"
 done)
-header=$(printf '\033[2m%-*s\033[0m  \033[2;32m%s\033[0m' "$max_path" "$path_label" "$branch_label")
+header=$(printf '\033[2m%-*s\033[0m  \033[2;34m%s\033[0m' "$max_path" "$path_label" "$branch_label")
 
 # The path rides along in a first column fzf is told not to display, so the
 # columns can be coloured without the selection having to be parsed back out.

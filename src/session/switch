@@ -144,25 +144,29 @@ if [ -z "$session" ]; then
 
   # The session name rides along in a first column fzf is told not to
   # display, so it can be recovered after the row is padded for the
-  # directory column beside it. The current session is folded into the
-  # width too, so its header row lines up with the columns below it even
-  # when its name is the longest one around.
+  # session column beside it. The current session's directory is folded
+  # into the width too, so its header row lines up with the columns below
+  # it even when its path is the longest one around.
   name_label='session' path_label='directory'
-  max_name=${#name_label}
-  [ -n "$current" ] && (( ${#current} > max_name )) && max_name=${#current}
-  while IFS=$'\t' read -r name _; do
-    (( ${#name} > max_name )) && max_name=${#name}
+  max_path=${#path_label}
+  if [ -n "$current" ]; then
+    path=$(tilde_path "$current_path")
+    (( ${#path} > max_path )) && max_path=${#path}
+  fi
+  while IFS=$'\t' read -r _ path; do
+    path=$(tilde_path "$path")
+    (( ${#path} > max_path )) && max_path=${#path}
   done <<< "$session_data"
 
   fzf_input=$(printf '%s\n' "$session_data" | while IFS=$'\t' read -r name path; do
-    printf '%s\t%-*s  \033[2m%s\033[0m\n' "$name" "$max_name" "$name" "$(tilde_path "$path")"
+    printf '%s\t%-*s  \033[34m%s\033[0m\n' "$name" "$max_path" "$(tilde_path "$path")" "$name"
   done)
 
-  header="$(printf '\033[2m%-*s  %s\033[0m' "$max_name" "$name_label" "$path_label")"
+  header="$(printf '\033[2m%-*s\033[0m  \033[2;34m%s\033[0m' "$max_path" "$path_label" "$name_label")"
   if [ -n "$current" ]; then
-    # Dim rather than the list's own colors: the current session is not
-    # a choice on this list, just context for it.
-    header="$(printf '\033[2m%-*s  %s\033[0m' "$max_name" "$current" "$(tilde_path "$current_path")")"$'\n'"$header"
+    # Styled exactly like the label line below it, since it sits in the
+    # header rather than the list: it is not a choice, just context.
+    header="$(printf '\033[2m%-*s\033[0m  \033[2;34m%s\033[0m' "$max_path" "$(tilde_path "$current_path")" "$current")"$'\n'"$header"
   fi
   fzf_args+=(--header "$header")
 

@@ -448,9 +448,9 @@ if [ -z "$brief" ] && [ -z "$filter" ]; then
   # The path rides along in a first column fzf is told not to display, so the
   # branch can be coloured without the selection having to be parsed back out.
   fzf_input=$(while IFS=$'\t' read -r dir branch; do
-    printf '%s\t%-*s  \033[32m%s\033[0m\n' "$dir" "$max_path" "${dir/#"$HOME"/\~}" "$branch"
+    printf '%s\t%-*s  \033[34m%s\033[0m\n' "$dir" "$max_path" "${dir/#"$HOME"/\~}" "$branch"
   done <<< "$rows")
-  header=$(printf '\033[2m%-*s\033[0m  \033[2;32m%s\033[0m' "$max_path" "$path_label" "$branch_label")
+  header=$(printf '\033[2m%-*s\033[0m  \033[2;34m%s\033[0m' "$max_path" "$path_label" "$branch_label")
 
   # -p: size a popup to fit what is about to be listed and hand the actual
   # picking to a plain `git` run inside it. -p is not forwarded, so that

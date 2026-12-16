@@ -105,16 +105,17 @@ if [ -z "$session" ]; then
   # display, so it can be recovered after the row is padded for the
   # directory column beside it.
   name_label='session' path_label='directory'
-  max_name=${#name_label}
-  while IFS=$'\t' read -r name _; do
-    (( ${#name} > max_name )) && max_name=${#name}
+  max_path=${#path_label}
+  while IFS=$'\t' read -r _ path; do
+    path=$(tilde_path "$path")
+    (( ${#path} > max_path )) && max_path=${#path}
   done <<< "$session_data"
 
   fzf_input=$(printf '%s\n' "$session_data" | while IFS=$'\t' read -r name path; do
-    printf '%s\t%-*s  \033[2m%s\033[0m\n' "$name" "$max_name" "$name" "$(tilde_path "$path")"
+    printf '%s\t%-*s  \033[34m%s\033[0m\n' "$name" "$max_path" "$(tilde_path "$path")" "$name"
   done)
 
-  header="$(printf '\033[2m%-*s  %s\033[0m' "$max_name" "$name_label" "$path_label")"
+  header="$(printf '\033[2m%-*s\033[0m  \033[2;34m%s\033[0m' "$max_path" "$path_label" "$name_label")"
 
   session=$(echo "$fzf_input" \
     | fzf --ansi --with-nth=2 --delimiter=$'\t' --cycle --prompt "$prompt_text" --header "$header" \
