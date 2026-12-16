@@ -98,7 +98,8 @@ path_label='worktree' branch_label='branch'
 max_path=${#path_label} max_branch=${#branch_label}
 count=0
 while IFS=$'\t' read -r wt branch; do
-  (( ${#wt} > max_path )) && max_path=${#wt}
+  shown=${wt/#"$HOME"/\~}
+  (( ${#shown} > max_path )) && max_path=${#shown}
   (( ${#branch} > max_branch )) && max_branch=${#branch}
   count=$((count + 1))
 done <<< "$worktree_data"
@@ -142,7 +143,7 @@ if [ -n "$popup" ]; then
 fi
 
 fzf_input=$(echo "$worktree_data" | while IFS=$'\t' read -r wt branch; do
-  printf '%s\t%-*s  \033[32m%-*s\033[0m\n' "$wt" "$max_path" "$wt" "$max_branch" "$branch"
+  printf '%s\t%-*s  \033[32m%-*s\033[0m\n' "$wt" "$max_path" "${wt/#"$HOME"/\~}" "$max_branch" "$branch"
 done)
 header=$(printf '\033[2m%-*s\033[0m  \033[2;32m%s\033[0m' "$max_path" "$path_label" "$branch_label")
 

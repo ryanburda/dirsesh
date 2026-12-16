@@ -311,7 +311,7 @@ git_repo_row() {
   # -filter on its own narrows the list without decorating it, so the row is
   # the path twice and nothing more.
   if [ -z "$PICK_REPO_BRIEF" ]; then
-    printf '%s\t%s\n' "$dir" "$dir"
+    printf '%s\t%s\n' "$dir" "${dir/#"$HOME"/\~}"
     return 0
   fi
 
@@ -324,7 +324,7 @@ git_repo_row() {
   [ "$removed" -gt 0 ] && brief+=" ${red}-${removed}${reset}"
   [ "$untracked" -gt 0 ] && brief+=" ${cyan}?${untracked}${reset}"
 
-  printf '%s\t%s  %b\n' "$dir" "$dir" "$brief"
+  printf '%s\t%s  %b\n' "$dir" "${dir/#"$HOME"/\~}" "$brief"
 }
 
 repo_paths() {
@@ -441,13 +441,14 @@ if [ -z "$brief" ] && [ -z "$filter" ]; then
   path_label='repo' branch_label='branch'
   max_path=${#path_label}
   while IFS=$'\t' read -r dir branch; do
-    (( ${#dir} > max_path )) && max_path=${#dir}
+    shown=${dir/#"$HOME"/\~}
+    (( ${#shown} > max_path )) && max_path=${#shown}
   done <<< "$rows"
 
   # The path rides along in a first column fzf is told not to display, so the
   # branch can be coloured without the selection having to be parsed back out.
   fzf_input=$(while IFS=$'\t' read -r dir branch; do
-    printf '%s\t%-*s  \033[32m%s\033[0m\n' "$dir" "$max_path" "$dir" "$branch"
+    printf '%s\t%-*s  \033[32m%s\033[0m\n' "$dir" "$max_path" "${dir/#"$HOME"/\~}" "$branch"
   done <<< "$rows")
   header=$(printf '\033[2m%-*s\033[0m  \033[2;32m%s\033[0m' "$max_path" "$path_label" "$branch_label")
 

@@ -129,9 +129,10 @@ header=$(printf '\033[2m%s\033[0m' "directory")
 
 selected=$(find "$root" "${maxdepth[@]}" \
   \( "${prune[@]}" \) -prune -o -type d -print \
-  | fzf --cycle --header "$header")
+  | while IFS= read -r d; do printf '%s\t%s\n' "$d" "${d/#"$HOME"/\~}"; done \
+  | fzf --cycle --delimiter=$'\t' --with-nth=2 --header "$header")
 
 # Backing out is not a failure: say nothing and succeed.
 [ -n "$selected" ] || exit 0
 
-printf '%s\n' "$selected"
+printf '%s\n' "${selected%%	*}"
